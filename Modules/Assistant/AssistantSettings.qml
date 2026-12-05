@@ -17,6 +17,10 @@ ColumnLayout {
     readonly property var selectedModelProvider: catalog[modelProvider.currentIndex] || null
     readonly property var models: selectedModelProvider ? selectedModelProvider.models : []
     property bool loaded: false
+    property string editingModelId: ""
+    property var savedModelSelection: null
+    readonly property bool duplicateModelId: models.some(record => record.id === modelId.text.trim()
+        && record.id !== editingModelId)
 
     spacing: 12
     Material.theme: Appearance.m3colors.darkmode ? Material.Dark : Material.Light
@@ -42,7 +46,8 @@ ColumnLayout {
 
     function loadModel() {
         const record = models[modelSelect.currentIndex];
-        modelId.text = record ? record.id : "";
+        editingModelId = record ? record.id : "";
+        modelId.text = editingModelId;
         modelName.text = record ? record.name : "";
         contextSize.text = String(record ? record.contextWindow : 128000);
         outputSize.text = String(record ? record.maxTokens : 16384);
@@ -61,6 +66,10 @@ ColumnLayout {
     Connections {
         target: AssistantService
         function onSettingsDataChanged() { root.populate(); }
+        function onSettingsFailedChanged() {
+            if (AssistantService.settingsFailed)
+                root.savedModelSelection = null;
+        }
         function onSettingsBusyChanged() {
             if (!AssistantService.settingsBusy)
                 credential.clear();
@@ -197,7 +206,20 @@ ColumnLayout {
                     model: root.models.map(record => record.id).concat([qsTr("＋ 添加模型")])
                     onActivated: root.loadModel()
                 }
-                MaterialTextField { id: modelId; Layout.fillWidth: true; placeholderText: qsTr("模型 ID"); readOnly: !!root.models[modelSelect.currentIndex] }
+                MaterialTextField {
+                    id: modelId
+                    objectName: "assistantModelIdField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("模型 ID")
+                    maximumLength: 200
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.duplicateModelId
+                    text: qsTr("此供应商下已有相同的模型 ID")
+                    color: Appearance.colors.colError
+                    wrapMode: Text.WordWrap
+                }
                 MaterialTextField { id: modelName; Layout.fillWidth: true; placeholderText: qsTr("显示名称") }
                 Label { text: qsTr("上下文上限 / 最大输出（tokens）"); color: Appearance.colors.colOnSurfaceVariant }
                 RowLayout {
@@ -225,18 +247,39 @@ ColumnLayout {
                     Layout.alignment: Qt.AlignRight
                     text: qsTr("保存模型")
                     highlighted: true
-                    enabled: !!root.selectedModelProvider && modelId.text.trim() !== "" && contextSize.acceptableInput
-                        && outputSize.acceptableInput && Number(outputSize.text) <= Number(contextSize.text)
+                    objectName: "assistantSaveModelButton"
+                    enabled: !!root.selectedModelProvider && modelId.text.trim() !== "" && !root.duplicateModelId
+                        && contextSize.acceptableInput && outputSize.acceptableInput && Number(outputSize.text) <= Number(contextSize.text)
                         && inputPrice.acceptableInput && outputPrice.acceptableInput && readPrice.acceptableInput && writePrice.acceptableInput
-                    onClicked: AssistantService.configure({action: "model", provider: root.selectedModelProvider.id,
-                        id: modelId.text, existingId: root.models[modelSelect.currentIndex]?.id || "", name: modelName.text,
-                        contextWindow: Number(contextSize.text), maxTokens: Number(outputSize.text), reasoning: reasoning.checked, image: vision.checked,
-                        cost: {input: Number(inputPrice.text), output: Number(outputPrice.text), cacheRead: Number(readPrice.text), cacheWrite: Number(writePrice.text)}})
+                    onClicked: {
+                        const selection = { provider: root.selectedModelProvider.id, id: modelId.text.trim() };
+                        if (AssistantService.configure({action: "model", provider: selection.provider,
+                                id: selection.id, existingId: root.editingModelId, name: modelName.text,
+                                contextWindow: Number(contextSize.text), maxTokens: Number(outputSize.text),
+                                reasoning: reasoning.checked, image: vision.checked,
+                                cost: {input: Number(inputPrice.text), output: Number(outputPrice.text),
+                                    cacheRead: Number(readPrice.text), cacheWrite: Number(writePrice.text)}}))
+                            root.savedModelSelection = selection;
+                    }
                 }
                 Component.onCompleted: root.loadModel()
                 Connections {
                     target: AssistantService
-                    function onSettingsDataChanged() { Qt.callLater(root.loadModel); }
+                    function onSettingsDataChanged() {
+                        Qt.callLater(() => {
+                            const saved = root.savedModelSelection;
+                            root.savedModelSelection = null;
+                            if (saved) {
+                                const providerIndex = root.catalog.findIndex(record => record.id === saved.provider);
+                                if (providerIndex >= 0)
+                                    modelProvider.currentIndex = providerIndex;
+                                const modelIndex = root.models.findIndex(record => record.id === saved.id);
+                                if (modelIndex >= 0)
+                                    modelSelect.currentIndex = modelIndex;
+                            }
+                            root.loadModel();
+                        });
+                    }
                 }
             }
         }

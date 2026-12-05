@@ -135,21 +135,41 @@ def update_catalog(request):
         ident = identifier(request["id"].strip(), r"[^\s\x00-\x1f\x7f]{1,200}")
         entry = providers[provider]
         models = entry.setdefault("models", [])
-        match = next((m for m in models if m.get("id") == ident), None)
-        if request.get("existingId", "") and request["existingId"] != ident:
-            raise ValueError("Model IDs are immutable")
-        if match is None:
-            match = {"id": ident}
-            models.append(match)
+        existing_id = request.get("existingId", "")
+        index = next((i for i, model in enumerate(models) if model.get("id") == existing_id), None)
+        if existing_id and index is None:
+            raise ValueError("The model being edited no longer exists")
+        if any(i != index and model.get("id") == ident for i, model in enumerate(models)):
+            raise ValueError("This model ID already exists for the provider")
+        original = models[index] if index is not None else {}
+        updated = dict(original)
         context = integer(request["contextWindow"], 1, 100_000_000)
         maximum = integer(request["maxTokens"], 1, context)
         prices = request["cost"]
         for key in RATES:
             if type(prices[key]) not in (int, float) or not math.isfinite(prices[key]) or prices[key] < 0:
                 raise ValueError("Invalid token price")
-        match.update(name=request["name"].strip() or ident, contextWindow=context, maxTokens=maximum,
-                     reasoning=bool(request["reasoning"]), input=["text", "image"] if request["image"] else ["text"],
-                     cost=match.get("cost", {}) | {key: prices[key] for key in RATES})
+        updated.update(id=ident, name=request["name"].strip() or ident,
+                       contextWindow=context, maxTokens=maximum, reasoning=bool(request["reasoning"]),
+                       input=["text", "image"] if request["image"] else ["text"],
+                       cost=original.get("cost", {}) | {key: prices[key] for key in RATES})
+        if index is None:
+            models.append(updated)
+        else:
+            models[index] = updated
+
+        if existing_id and existing_id != ident:
+            prefs = load(SETTINGS)
+            if prefs.get("defaultProvider") == provider and prefs.get("defaultModel") == existing_id:
+                prefs["defaultModel"] = ident
+                save(MODELS, data)
+                try:
+                    save(SETTINGS, prefs)
+                except (OSError, ValueError):
+                    models[index] = original
+                    save(MODELS, data)
+                    raise
+                return
     save(MODELS, data)
 
 
