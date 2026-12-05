@@ -63,6 +63,7 @@ Variants {
 
         screen: modelData
         color: "transparent"
+        visible: PersonalizationConfig.desktopWallpaperBackend !== "vivid"
 
         WlrLayershell.layer: WlrLayer.Bottom
         WlrLayershell.namespace: "clavis-wallpaper"
@@ -84,6 +85,7 @@ Variants {
             clip: true
             visible:
                 PersonalizationConfig.desktopWallpaperBackend !== "mpvpaper"
+                && PersonalizationConfig.desktopWallpaperBackend !== "vivid"
                 && AwwwWallpaperService.quickshellContentVisible
 
             property int serviceRevision: WallpaperService.revision
@@ -275,7 +277,8 @@ Variants {
                 transitionBezierCurve:
                     PersonalizationConfig.transitionBezierCurve
                 transitionsEnabled:
-                    AwwwWallpaperService.quickshellContentVisible
+                    PersonalizationConfig.desktopWallpaperBackend !== "vivid"
+                    && AwwwWallpaperService.quickshellContentVisible
                 textureWidth: Math.min(
                     Math.max(1, Math.round(root.width)), 8192)
                 textureHeight: Math.min(

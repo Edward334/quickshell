@@ -6,6 +6,7 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "Modules/Sidebars/Left"
+import "Modules/Sidebars/Left/system/SystemGridLayout.js" as GridLayout
 
 // Repeatable visual/data smoke:
 //   CLAVIS_KEY="$PWD/core/build/bin/key" qs -p ./smoke_system.qml
@@ -59,6 +60,7 @@ ApplicationWindow {
 
     SystemView {
         anchors.fill: parent
+        foreground: WidgetState.leftSidebarOpen && WidgetState.leftSidebarView === "sys"
     }
 
     FileView {
@@ -121,7 +123,7 @@ ApplicationWindow {
                     && UiPreferences.preferencesReady
                     && Number(
                         UiPreferences.systemGridLayout.version
-                    ) === 3
+                    ) === GridLayout.schemaVersion
                     && (!smoke.testLifecycle
                         || smoke.observedLifecycleStop)
                     && (!smoke.testOpenTop

@@ -1,12 +1,14 @@
 import QtQuick
 import qs.Common
 import qs.Services
+import qs.Modules.Assistant
 
 Item {
     id: root
 
     property var panelScreen: null
-    property int sidebarWidth: 420
+    readonly property bool assistantView: WidgetState.qsView === "assistant"
+    property int sidebarWidth: assistantView ? Math.max(0, Math.min(500, width - gap * 2)) : 420
     property int gap: 24
     readonly property alias blurBackgroundItem: panelSurface
     property int qsTargetHeight: 640
@@ -139,7 +141,7 @@ Item {
             + animController.slideOffset
         y: root.sidebarY
         width: root.sidebarWidth
-        height: Math.min(root.qsTargetHeight,
+        height: Math.min(root.assistantView ? root.height : root.qsTargetHeight,
             Math.max(0, root.height - root.sidebarY - root.gap))
         color: BlurService.backgroundColor(
             Appearance.colors.colLayer0)
@@ -158,10 +160,26 @@ Item {
 
         Loader {
             anchors.fill: parent
+            visible: !root.assistantView
             active: PersonalizationConfig.keepSidebarsLoaded
-                || WidgetState.qsOpen
-                || root.contentRetained
+                || (visible && root.panelActive)
             sourceComponent: quickSettingsComponent
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: root.assistantView && root.panelActive
+            sourceComponent: assistantComponent
+        }
+    }
+
+    Component {
+        id: assistantComponent
+
+        AssistantWindow {
+            anchors.fill: parent
+            foreground: WidgetState.assistantOpen
+            onCloseRequested: WidgetState.qsOpen = false
         }
     }
 

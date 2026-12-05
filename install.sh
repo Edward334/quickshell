@@ -1,80 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SHELL_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/my-shell"
-REPO_URL="https://github.com/Edward334/quickshell.git"
-
-echo "==> Clavis Quickshell 安装脚本"
-
-# 检查依赖
-check_dep() {
-  if ! command -v "$1" &>/dev/null; then
-    echo "缺少依赖: $1"
-    return 1
-  fi
-}
-
-echo "==> 检查必要依赖..."
-MISSING=()
-for dep in git cmake gcc g++ qs niri wl-copy wl-paste; do
-  check_dep "$dep" || MISSING+=("$dep")
+source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+if [[ ! -f "$source_dir/shell.qml" || ! -f "$source_dir/core/CMakeLists.txt" ]]; then
+    printf '%s\n' 'Extract the release or clone the repository before running this installer.' >&2
+    exit 1
+fi
+for program in cmake c++ pkg-config qs; do
+    if ! command -v "$program" >/dev/null; then
+        printf 'Missing dependency: %s\n' "$program" >&2
+        exit 1
+    fi
 done
 
-if [ ${#MISSING[@]} -gt 0 ]; then
-  echo ""
-  echo "请先安装以下依赖:"
-  echo "  Arch:  sudo pacman -S git cmake gcc qs niri wl-clipboard"
-  echo "  Fedora: sudo dnf install git cmake gcc-c++ qs niri wl-clipboard"
-  echo ""
-  exit 1
-fi
+build_dir="${CLAVIS_BUILD_DIR:-$source_dir/core/build}"
+mkdir -p -- "$build_dir"
+build_dir=$(cd -- "$build_dir" && pwd)
+cmake -S "$source_dir/core" -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build "$build_dir" --parallel "${CLAVIS_BUILD_JOBS:-4}"
 
-# 克隆或更新仓库
-if [ -d "$SHELL_DIR/.git" ]; then
-  echo "==> 更新已有配置..."
-  git -C "$SHELL_DIR" pull --rebase
-else
-  echo "==> 克隆配置..."
-  mkdir -p "$(dirname "$SHELL_DIR")"
-  git clone "$REPO_URL" "$SHELL_DIR"
-fi
-
-cd "$SHELL_DIR"
-
-# 构建 core (key CLI)
-if [ -d "core" ] && [ ! -f "core/build/bin/key" ]; then
-  echo "==> 构建 key CLI..."
-  cmake -S core -B core/build
-  cmake --build core/build
-  echo "==> 安装 key CLI (需要 sudo)..."
-  sudo cmake --install core/build
-  sudo cp -a core/build/Clavis core/build/M3Shapes /usr/lib64/qt6/qml/ 2>/dev/null || true
-fi
-
-# 安装 systemd 服务
-if [ -d "systemd/user" ]; then
-  echo "==> 安装 systemd 服务..."
-  mkdir -p "$HOME/.config/systemd/user"
-  cp systemd/user/clavis-cliphist.service "$HOME/.config/systemd/user/" 2>/dev/null || true
-  systemctl --user daemon-reload 2>/dev/null || true
-fi
-
-# 安装 matugen 模板
-if [ -d "matugen" ]; then
-  echo "==> 安装 matugen 模板..."
-  mkdir -p "$HOME/.config/matugen"
-  cp matugen/config.toml "$HOME/.config/matugen/" 2>/dev/null || true
-  mkdir -p "$HOME/.config/matugen/templates"
-  cp matugen/templates/* "$HOME/.config/matugen/templates/" 2>/dev/null || true
-fi
-
-echo ""
-echo "==> 安装完成!"
-echo ""
-echo "启动方式 (在 niri config.kdl 中添加):"
-echo ""
-echo "  spawn-at-startup \"qs\" \"-p\" \"$SHELL_DIR\""
-echo ""
-echo "或者手动运行:"
-echo "  qs -p $SHELL_DIR"
-echo ""
+bin_dir="${CLAVIS_BIN_DIR:-$HOME/.local/bin}"
+install -d "$bin_dir"
+{
+    printf '#!/usr/bin/env bash\n'
+    printf 'export CLAVIS_SHELL_DIR=%q\n' "$source_dir"
+    printf 'export CLAVIS_BUILD_DIR=%q\n' "$build_dir"
+    printf '%s\n' 'export CLAVIS_KEY="$CLAVIS_BUILD_DIR/bin/key"'
+    printf '%s\n' 'export PATH="$CLAVIS_BUILD_DIR/bin:$PATH"'
+    printf '%s\n' 'export QML2_IMPORT_PATH="$CLAVIS_BUILD_DIR${QML2_IMPORT_PATH:+:$QML2_IMPORT_PATH}"'
+    printf '%s\n' 'export LD_LIBRARY_PATH="$CLAVIS_BUILD_DIR/plugin/m3shapes${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"'
+    printf '%s\n' 'export QS_CONFIG_PATH="$CLAVIS_SHELL_DIR"'
+    printf '%s\n' 'exec qs "$@"'
+} > "$bin_dir/clavis-shell"
+chmod 755 "$bin_dir/clavis-shell"
+printf 'Launcher installed: %s\nKeep the project at %s while using this launcher.\n' "$bin_dir/clavis-shell" "$source_dir"
+printf 'Run %q to start Clavis.\n' "$bin_dir/clavis-shell"

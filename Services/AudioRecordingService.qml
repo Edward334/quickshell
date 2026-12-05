@@ -8,7 +8,16 @@ Singleton {
     id: root
 
     readonly property int schemaVersion: 1
-    property string commandName: "key"
+    property string commandName: {
+        const configured = String(
+            Quickshell.env("CLAVIS_KEY") || ""
+        ).trim();
+        return configured.length > 0
+            && configured.indexOf("\n") < 0
+            && configured.indexOf("\r") < 0
+            ? configured
+            : "key";
+    }
 
     property string state: "idle"
     property string sessionId: ""

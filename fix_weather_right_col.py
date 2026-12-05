@@ -1,6 +1,6 @@
 import sys
 
-with open("/home/archirithm/.config/quickshell/Modules/Keystone/WeatherContent/WeatherContent.qml", "r") as f:
+with open("Modules/Keystone/WeatherContent/WeatherContent.qml", "r") as f:
     lines = f.readlines()
 
 start_idx = -1
@@ -129,7 +129,7 @@ new_content = """        // Right Column (Stack 1, 2, 3)
 }
 """
 
-with open("/home/archirithm/.config/quickshell/Modules/Keystone/WeatherContent/WeatherContent.qml", "w") as f:
+with open("Modules/Keystone/WeatherContent/WeatherContent.qml", "w") as f:
     f.writelines(lines[:start_idx])
     f.write(new_content)
 

@@ -127,7 +127,13 @@ def fetch_netease(track, artist):
             lyric_url = f"http://music.163.com/api/song/lyric?os=pc&id={song_id}&lv=-1&kv=-1&tv=-1"
             lrc_data = request_url(lyric_url, headers=ne_headers)
             if lrc_data and "lrc" in lrc_data and "lyric" in lrc_data["lrc"]:
-                return parse_lrc(lrc_data["lrc"]["lyric"])
+                original = parse_lrc(lrc_data["lrc"]["lyric"])
+                # 尝试获取翻译歌词
+                translation = []
+                if "tlyric" in lrc_data and lrc_data["tlyric"] and "lyric" in lrc_data["tlyric"]:
+                    translation = parse_lrc(lrc_data["tlyric"]["lyric"])
+                # 返回格式: {"original": [...], "translation": [...]}
+                return {"original": original, "translation": translation}
     except Exception:
         pass
     return []
@@ -135,7 +141,7 @@ def fetch_netease(track, artist):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print(json.dumps([{"time": 0, "text": "等待播放..."}]))
+        print(json.dumps({"original": [{"time": 0, "text": "等待播放..."}], "translation": []}))
         sys.exit(0)
 
     title = sys.argv[1]
@@ -152,17 +158,36 @@ if __name__ == "__main__":
         except:
             pass
 
-    # 1. 尝试 QQ 音乐
-    lyrics = fetch_qq(title, artist)
+    # 1. 优先尝试网易云音乐（支持翻译）
+    lyrics = fetch_netease(title, artist)
 
-    # 2. 尝试 网易云音乐
-    if not lyrics:
-        lyrics = fetch_netease(title, artist)
+    # 2. 如果网易云没有，尝试 QQ 音乐
+    if not lyrics or (isinstance(lyrics, dict) and not lyrics.get("original")):
+        qq_lyrics = fetch_qq(title, artist)
+        if qq_lyrics:
+            lyrics = {"original": qq_lyrics, "translation": []}
 
-    if not lyrics:
-        lyrics = [{"time": 0, "text": "暂无歌词"}]
+    if not lyrics or (isinstance(lyrics, dict) and not lyrics.get("original")):
+        lyrics = {"original": [{"time": 0, "text": "暂无歌词"}], "translation": []}
     else:
         with open(cache_file, "w") as f:
             json.dump(lyrics, f)
 
-    print(json.dumps(lyrics))
+    # 合并原文和翻译为统一格式
+    original = lyrics.get("original", [])
+    translation = lyrics.get("translation", [])
+
+    # 创建翻译映射表（按时间戳）
+    trans_map = {line["time"]: line["text"] for line in translation}
+
+    # 合并输出
+    merged = []
+    for line in original:
+        merged_line = {
+            "time": line["time"],
+            "text": line["text"],
+            "translation": trans_map.get(line["time"], "")
+        }
+        merged.append(merged_line)
+
+    print(json.dumps(merged, ensure_ascii=False))

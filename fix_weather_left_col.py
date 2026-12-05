@@ -1,6 +1,6 @@
 import sys
 
-with open("/home/archirithm/.config/quickshell/Modules/Keystone/WeatherContent/WeatherContent.qml", "r") as f:
+with open("Modules/Keystone/WeatherContent/WeatherContent.qml", "r") as f:
     lines = f.readlines()
 
 filtered_lines = []
@@ -19,7 +19,7 @@ for i, line in enumerate(lines):
         
     filtered_lines.append(line)
 
-with open("/home/archirithm/.config/quickshell/Modules/Keystone/WeatherContent/WeatherContent.qml", "w") as f:
+with open("Modules/Keystone/WeatherContent/WeatherContent.qml", "w") as f:
     f.writelines(filtered_lines)
 
 print("Done")

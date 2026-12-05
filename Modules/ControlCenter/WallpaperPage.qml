@@ -375,6 +375,12 @@ StyledFlickable {
                         PersonalizationConfig.desktopWallpaperBackend
                     model: [
                         ({
+                            "value": "vivid",
+                            "label": "Vivid",
+                            "enabled": true,
+                            "tooltip": qsTr("由 Vivid 管理桌面壁纸")
+                        }),
+                        ({
                             "value": "quickshell",
                             "label": "Quickshell",
                             "enabled": true

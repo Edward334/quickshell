@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Clavis.WeatherMap 1.0
+import qs.Common
 import qs.Modules.Bar
 import qs.Modules.Keystone
 import qs.Modules.Launcher
@@ -22,7 +23,37 @@ Item {
 
     WallpaperBackground {}
 
-    Bar {}
+    Bar {
+        onAssistantRequested: screenName => root.toggleAssistant(screenName)
+    }
+
+    function closeAssistant(): string {
+        if (WidgetState.assistantOpen)
+            WidgetState.qsOpen = false;
+        return "CLOSED";
+    }
+
+    function openAssistant(screenName: string): string {
+        if (lockLoader.item && lockLoader.item.isLocked())
+            return "LOCKED";
+        WidgetState.qsScreenName = screenName || (Brightness.activeScreen
+            ? Brightness.activeScreen.name : "");
+        WidgetState.qsView = "assistant";
+        WidgetState.qsOpen = true;
+        return "OPEN";
+    }
+
+    function toggleAssistant(screenName: string): string {
+        return WidgetState.assistantOpen ? root.closeAssistant() : root.openAssistant(screenName);
+    }
+
+    IpcHandler {
+        target: "assistant"
+
+        function toggle(): string { return root.toggleAssistant(""); }
+        function open(): string { return root.openAssistant(""); }
+        function close(): string { return root.closeAssistant(); }
+    }
 
     Keystone {}
 
@@ -30,17 +61,43 @@ Item {
 
     SidebarHostWindow {}
 
-    LockWarmup {}
+    // Keep lock and launcher trees out of the first render. They are loaded
+    // synchronously only when a lock or launcher action actually needs them.
+    Loader {
+        id: lockWarmupLoader
+        active: false
+        sourceComponent: LockWarmup {}
+    }
 
-    Lock {
-        id: sessionLocker
+    Timer {
+        interval: 1500
+        running: true
+        repeat: false
+        onTriggered: lockWarmupLoader.active = true
+    }
+
+    Loader {
+        id: lockLoader
+        active: false
+        sourceComponent: Lock {}
+    }
+
+    function ensureLock() {
+        if (!lockLoader.active)
+            lockLoader.active = true;
+        if (!lockWarmupLoader.active)
+            lockWarmupLoader.active = true;
+        return lockLoader.item;
     }
 
     Connections {
         target: IdleService
 
         function onLockRequested() {
-            IdleService.reportLockResult(sessionLocker.open());
+            root.closeAssistant();
+            const locker = root.ensureLock();
+            IdleService.reportLockResult(locker
+                ? locker.open() : "LOCK_UNAVAILABLE");
         }
     }
 
@@ -48,46 +105,72 @@ Item {
         target: "lock"
 
         function open() {
-            return sessionLocker.open();
+            root.closeAssistant();
+            const locker = root.ensureLock();
+            return locker ? locker.open() : "LOCK_UNAVAILABLE";
         }
 
         function isLocked() {
-            return sessionLocker.isLocked();
+            const locker = root.ensureLock();
+            return locker ? locker.isLocked() : false;
         }
     }
 
-    LauncherWindow {
-        id: spotlightLauncher
+    Loader {
+        id: launcherLoader
+        active: false
+        sourceComponent: LauncherWindow {}
+    }
+
+    function ensureLauncher() {
+        if (!launcherLoader.active)
+            launcherLoader.active = true;
+        return launcherLoader.item;
     }
 
     IpcHandler {
         target: "spotlight"
 
         function toggle(): string {
-            spotlightLauncher.toggleWindow();
-            return spotlightLauncher.windowPhase.toUpperCase();
+            const launcher = root.ensureLauncher();
+            if (!launcher)
+                return "LOADING";
+            launcher.toggleWindow();
+            return launcher.windowPhase.toUpperCase();
         }
 
         function open(): string {
-            spotlightLauncher.openSpotlight();
-            return spotlightLauncher.windowPhase.toUpperCase();
+            const launcher = root.ensureLauncher();
+            if (!launcher)
+                return "LOADING";
+            launcher.openSpotlight();
+            return launcher.windowPhase.toUpperCase();
         }
 
         function close(): string {
-            spotlightLauncher.requestClose();
-            return spotlightLauncher.windowPhase.toUpperCase();
+            const launcher = root.ensureLauncher();
+            if (!launcher)
+                return "LOADING";
+            launcher.requestClose();
+            return launcher.windowPhase.toUpperCase();
         }
 
         function web(): string {
-            spotlightLauncher.openSpotlight();
-            spotlightLauncher.enterWeb();
+            const launcher = root.ensureLauncher();
+            if (!launcher)
+                return "LOADING";
+            launcher.openSpotlight();
+            launcher.enterWeb();
             return "WEB";
         }
 
         function openMode(mode: string): string {
-            if (spotlightLauncher.normalizedMode(mode || "") === "")
+            const launcher = root.ensureLauncher();
+            if (!launcher)
+                return "LOADING";
+            if (launcher.normalizedMode(mode || "") === "")
                 return "INVALID_MODE";
-            spotlightLauncher.openSpotlight(mode);
+            launcher.openSpotlight(mode);
             return String(mode).toUpperCase();
         }
     }

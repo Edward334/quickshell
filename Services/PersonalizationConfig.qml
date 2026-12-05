@@ -188,7 +188,7 @@ Singleton {
 
     property bool pomodoroSoundEnabled: false
 
-    property bool keepSidebarsLoaded: true
+    property bool keepSidebarsLoaded: false
 
     property bool scrollSmoothEnabled: true
     property int scrollMouseFactor: 50
@@ -335,11 +335,13 @@ Singleton {
 
     function setDesktopWallpaperBackend(value) {
         setValue("desktopWallpaperBackend",
-            value === "awww"
-                ? "awww"
-                : value === "mpvpaper"
-                    ? "mpvpaper"
-                    : "quickshell");
+            value === "vivid"
+                ? "vivid"
+                : value === "awww"
+                    ? "awww"
+                    : value === "mpvpaper"
+                        ? "mpvpaper"
+                        : "quickshell");
     }
 
     function setMonitorWallpaper(screenName, value) {
@@ -861,11 +863,13 @@ Singleton {
         root.wallpaperFillMode = normalizedOption(
             root.desktopFillModes, wallpaper.fillMode, "Fill");
         root.desktopWallpaperBackend =
-            wallpaper.desktopBackend === "awww"
-                ? "awww"
-                : wallpaper.desktopBackend === "mpvpaper"
-                    ? "mpvpaper"
-                    : "quickshell";
+            wallpaper.desktopBackend === "vivid"
+                ? "vivid"
+                : wallpaper.desktopBackend === "awww"
+                    ? "awww"
+                    : wallpaper.desktopBackend === "mpvpaper"
+                        ? "mpvpaper"
+                        : "quickshell";
         root.autoCycleEnabled = !!autoCycle.enabled;
         root.autoCycleMode = autoCycle.mode === "time" ? "time" : "interval";
         root.autoCycleInterval = Math.max(5, Math.round(Number(autoCycle.interval) || 300));

@@ -5,6 +5,8 @@ import QtQuick
 import QtQuick.Layouts
 import qs.Modules.Bar.Workspaces
 import qs.Modules.Bar.ActiveWindow
+import qs.Modules.Bar.BarLyrics
+import qs.Modules.Bar.BarLyricsTranslation
 import qs.Modules.Bar.Tray
 import qs.Modules.Bar.PowerButton
 import qs.Modules.Bar.SysMonitor
@@ -14,6 +16,8 @@ import qs.Services
 import qs.Widgets.common
 
 Variants {
+    id: bars
+    signal assistantRequested(string screenName)
     model: Quickshell.screens
 
     PanelWindow {
@@ -64,6 +68,9 @@ Variants {
                 ActiveWindow {
                     id: activeWindow
                 }
+                BarLyrics {
+                    id: barLyrics
+                }
 
             }
 
@@ -75,6 +82,9 @@ Variants {
                 height: implicitHeight
                 spacing: 6
 
+                BarLyricsTranslation {
+                    id: barLyricsTranslation
+                }
                 Tray {
                     id: tray
                     screen: barWindow.screen
@@ -83,7 +93,11 @@ Variants {
                     id: sysMonitor
                     Layout.alignment: Qt.AlignVCenter
                 }
-
+                AssistantButton {
+                    id: assistantButton
+                    Layout.alignment: Qt.AlignVCenter
+                    onClicked: bars.assistantRequested(barWindow.screen.name)
+                }
                 QuickSettings {
                     id: quickSettings
                     screen: barWindow.screen
@@ -116,8 +130,10 @@ Variants {
             additionalBackgroundItems: [
                 sidebarButton,
                 activeWindow,
+                barLyrics,
                 tray,
                 sysMonitor,
+                barLyricsTranslation,
                 quickSettings
             ]
             radius: 18

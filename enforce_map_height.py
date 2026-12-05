@@ -1,6 +1,6 @@
 import sys
 
-with open("/home/archirithm/.config/quickshell/Modules/Keystone/WeatherContent/WeatherContent.qml", "r") as f:
+with open("Modules/Keystone/WeatherContent/WeatherContent.qml", "r") as f:
     lines = f.readlines()
 
 for i in range(len(lines)):
@@ -14,7 +14,7 @@ for i in range(len(lines)):
                 break
         break
 
-with open("/home/archirithm/.config/quickshell/Modules/Keystone/WeatherContent/WeatherContent.qml", "w") as f:
+with open("Modules/Keystone/WeatherContent/WeatherContent.qml", "w") as f:
     f.writelines(lines)
     
 print("Done")

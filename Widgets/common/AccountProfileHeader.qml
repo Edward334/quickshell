@@ -271,7 +271,10 @@ Rectangle {
                 }
 
                 Text {
-                    Layout.maximumWidth: parent.width * 0.44
+                    // Keep the layout constraint independent of the parent width.
+                    // A percentage-based maximum feeds the RowLayout width back
+                    // into its own implicit-size calculation.
+                    Layout.maximumWidth: 180
                     text: root.distroName
                     color: Appearance.colors.colOnSurfaceVariant
                     font.family: Sizes.fontFamily

@@ -75,7 +75,7 @@ PanelWindow {
         nextStack.push(entry);
         root.submenuStack = nextStack;
         root.beginSubmenuRefresh();
-        Qt.callLater(root.updatePosition);
+        Qt.callLater(() => root.updatePosition());
     }
 
     function popSubmenu() {
@@ -89,7 +89,7 @@ PanelWindow {
         root.submenuStack = nextStack;
         if (root.menuDepth > 0)
             root.beginSubmenuRefresh();
-        Qt.callLater(root.updatePosition);
+        Qt.callLater(() => root.updatePosition());
     }
 
     function resetSubmenus() {
@@ -243,8 +243,8 @@ PanelWindow {
             width: implicitWidth
             height: implicitHeight
 
-            onImplicitWidthChanged: Qt.callLater(root.updatePosition)
-            onImplicitHeightChanged: Qt.callLater(root.updatePosition)
+            onImplicitWidthChanged: Qt.callLater(() => root.updatePosition())
+            onImplicitHeightChanged: Qt.callLater(() => root.updatePosition())
 
             StyledRectangularShadow {
                 target: popupBackground
@@ -303,8 +303,8 @@ PanelWindow {
                         margins: popupBackground.popupPadding
                     }
 
-                    onImplicitWidthChanged: Qt.callLater(root.updatePosition)
-                    onImplicitHeightChanged: Qt.callLater(root.updatePosition)
+                    onImplicitWidthChanged: Qt.callLater(() => root.updatePosition())
+                    onImplicitHeightChanged: Qt.callLater(() => root.updatePosition())
                 }
             }
         }
@@ -330,7 +330,7 @@ PanelWindow {
             } else if (root.menuDepth > 0 && root.visible && !root.submenuLoading) {
                 root.beginSubmenuRefresh();
             }
-            Qt.callLater(root.updatePosition);
+            Qt.callLater(() => root.updatePosition());
         }
 
         Loader {

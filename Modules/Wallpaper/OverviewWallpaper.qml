@@ -16,6 +16,7 @@ Variants {
         screen: modelData
         color: "transparent"
         visible: PersonalizationConfig.overviewEnabled
+            && PersonalizationConfig.desktopWallpaperBackend !== "vivid"
 
         WlrLayershell.layer: WlrLayer.Background
         WlrLayershell.namespace: "clavis-overview-wallpaper"

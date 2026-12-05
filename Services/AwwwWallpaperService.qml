@@ -347,7 +347,7 @@ Singleton {
         function onRevisionChanged() {
             if (root.backendIsAwww()
                     && root.effectiveBackend === "awww")
-                root.scheduleApplyAll();
+                Qt.callLater(root.scheduleApplyAll);
         }
     }
 

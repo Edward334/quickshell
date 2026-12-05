@@ -66,7 +66,7 @@ Singleton {
     property int unread: 0
     property int idOffset: 0
     property list<Notif> list: []
-    property var popupList: list.filter((notif) => notif.popup).sort((a, b) => b.time - a.time)
+    property var popupList: list.filter((notif) => notif !== null && notif.popup).sort((a, b) => b.time - a.time)
     property var latestTimeForApp: ({})
     property var groupsByAppName: groupsForList(root.list)
     property var popupGroupsByAppName: groupsForList(root.popupList)
@@ -96,6 +96,8 @@ Singleton {
     onListChanged: {
         const nextLatest = {};
         root.list.forEach((notif) => {
+            if (!notif)
+                return;
             if (!nextLatest[notif.appName] || notif.time > nextLatest[notif.appName])
                 nextLatest[notif.appName] = notif.time;
         });
@@ -253,6 +255,8 @@ Singleton {
     }
 
     function replaceKeyForNotification(notification) {
+        if (!notification)
+            return root.replaceKeyForValues("System", "");
         const appName = notification.appName || notification.desktopEntry || "System";
         const summary = notification.summary || notification.appName || notification.desktopEntry || "";
         return root.replaceKeyForValues(appName, summary);
@@ -273,6 +277,8 @@ Singleton {
     function groupsForList(notifications) {
         const groups = {};
         notifications.forEach((notif) => {
+            if (!notif)
+                return;
             const appName = notif.appName || qsTr("系统");
             if (!groups[appName]) {
                 groups[appName] = {
@@ -295,7 +301,7 @@ Singleton {
     }
 
     function trimPopupList(maxCount) {
-        const popups = root.list.filter((notif) => notif.popup).sort((a, b) => b.time - a.time);
+        const popups = root.list.filter((notif) => notif !== null && notif.popup).sort((a, b) => b.time - a.time);
         for (let i = maxCount; i < popups.length; i++)
             popups[i].popup = false;
         if (popups.length > maxCount)
@@ -333,7 +339,7 @@ Singleton {
         let changed = false;
         for (let i = root.list.length - 1; i >= 0; i--) {
             const notif = root.list[i];
-            if (notif.replaceKey !== replaceKey)
+            if (!notif || notif.replaceKey !== replaceKey)
                 continue;
             if (notif.timer)
                 notif.timer.stop();
@@ -395,6 +401,8 @@ Singleton {
 
     function timeoutAll() {
         root.popupList.forEach((notif) => {
+            if (!notif)
+                return;
             root.timeout(notif.notificationId);
             if (notif.timer)
                 notif.timer.stop();

@@ -46,17 +46,22 @@ PanelWindow {
     Component.onCompleted: {
         if (root.fallbackScreen)
             root.retainedScreenName = root.fallbackScreen.name;
-        if (root.anySidebarOpen)
+        if (root.anySidebarOpen && !WidgetState.assistantOpen)
             Qt.callLater(() => keyGateway.forceActiveFocus());
     }
 
     onAnySidebarOpenChanged: {
-        if (root.anySidebarOpen)
+        if (root.anySidebarOpen && !WidgetState.assistantOpen)
             Qt.callLater(() => keyGateway.forceActiveFocus());
     }
 
     Connections {
         target: WidgetState
+
+        function onAssistantOpenChanged() {
+            if (!WidgetState.assistantOpen && root.anySidebarOpen)
+                Qt.callLater(() => keyGateway.forceActiveFocus());
+        }
 
         function onQsScreenNameChanged() {
             const requestedScreen =
@@ -75,7 +80,10 @@ PanelWindow {
     Item {
         id: interactionRegion
 
-        anchors.fill: parent
+        y: WidgetState.assistantOpen && !WidgetState.leftSidebarOpen
+            ? Sizes.barHeight : 0
+        width: parent.width
+        height: parent.height - y
     }
 
     MouseArea {
@@ -120,7 +128,7 @@ PanelWindow {
         id: keyGateway
 
         anchors.fill: parent
-        focus: root.anySidebarOpen
+        focus: root.anySidebarOpen && !WidgetState.assistantOpen
 
         Keys.onEscapePressed: event => {
             WidgetState.closeAllPopups();

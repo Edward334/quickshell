@@ -29,7 +29,7 @@ Singleton {
     readonly property string currentWallpaper: homeDir + "/.cache/wallpaper_rofi/current"
     readonly property string scheduleCache: homeDir + "/.cache/quickshell/schedule.json"
     readonly property string profileAvatar: homeDir + "/.face"
-    readonly property string defaultAvatar: homeDir + "/Pictures/avatar/shelby.jpg"
+    readonly property string defaultAvatar: imagesDir + "/dino.png"
 
     function fileUrl(path) {
         const value = String(path);

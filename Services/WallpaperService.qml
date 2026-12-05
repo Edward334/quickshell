@@ -342,10 +342,12 @@ Singleton {
 
     function setDesktopWallpaperBackend(value) {
         PersonalizationConfig.setDesktopWallpaperBackend(value);
-        Quickshell.execDetached([
-            Paths.homeDir + "/.local/bin/we-wallpaper",
-            value === "mpvpaper" ? "start" : "stop"
-        ]);
+        if (value === "mpvpaper" || value === "vivid") {
+            Quickshell.execDetached([
+                Paths.homeDir + "/.local/bin/we-wallpaper",
+                value === "mpvpaper" ? "start" : "stop"
+            ]);
+        }
         return true;
     }
 

@@ -1,6 +1,6 @@
 import sys
 
-with open("/home/archirithm/.config/quickshell/Modules/Keystone/WeatherContent/WeatherFiveDayForecast.qml", "r") as f:
+with open("Modules/Keystone/WeatherContent/WeatherFiveDayForecast.qml", "r") as f:
     content = f.read()
 
 old_delegate = """            delegate: RowLayout {
@@ -144,7 +144,7 @@ new_delegate = """            delegate: RowLayout {
 
 if old_delegate in content:
     content = content.replace(old_delegate, new_delegate)
-    with open("/home/archirithm/.config/quickshell/Modules/Keystone/WeatherContent/WeatherFiveDayForecast.qml", "w") as f:
+    with open("Modules/Keystone/WeatherContent/WeatherFiveDayForecast.qml", "w") as f:
         f.write(content)
     print("Replaced old delegate successfully")
 else:

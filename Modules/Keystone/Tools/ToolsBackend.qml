@@ -37,6 +37,18 @@ Item {
             if (action !== "screenshot")
                 return
 
+            // RegionSelectionService uses WIDTHxHEIGHT+X+Y for recording.
+            // grim expects X,Y WIDTHxHEIGHT.
+            const match = /^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$/.exec(
+                String(geometry));
+            if (!match) {
+                console.error("Screenshot rejected invalid selection geometry:",
+                              geometry);
+                return;
+            }
+
+            const grimGeometry = match[3] + "," + match[4]
+                + " " + match[1] + "x" + match[2];
             screenshotProcess.command = [
                 "bash",
                 "-c",
@@ -44,14 +56,26 @@ Item {
                     + "mkdir -p \"$output_dir\"; "
                     + "output=\"$output_dir/Screenshot "
                     + "$(date '+%Y-%m-%d %H-%M-%S').png\"; "
-                    + "grim -g \"$1\" \"$output\" && wl-copy < \"$output\"",
+                    + "grim -g \"$1\" \"$output\" "
+                    + "&& wl-copy < \"$output\"",
                 "clavis-screenshot",
-                geometry
+                grimGeometry
             ]
             screenshotProcess.running = true
         }
     }
 
-    Process { id: colorPickerProcess; command: ["bash", "-c", "nohup bash -c 'sleep 0.3; hyprpicker -a' >/dev/null 2>&1 &"] }
-    Process { id: screenshotProcess }
+    Process {
+        id: colorPickerProcess
+        command: ["bash", "-c", "nohup bash -c 'sleep 0.3; hyprpicker -a' >/dev/null 2>&1 &"]
+    }
+
+    Process {
+        id: screenshotProcess
+
+        onExited: exitCode => {
+            if (exitCode !== 0)
+                console.error("Screenshot command failed with exit code", exitCode);
+        }
+    }
 }
