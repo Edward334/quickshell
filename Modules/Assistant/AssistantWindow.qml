@@ -88,7 +88,9 @@ Item {
     function restoreForeground(): void {
         if (!root.foreground)
             return;
-        if (root.suspendedHistoryDialog) {
+        if (AssistantService.approval) {
+            root.showChat();
+        } else if (root.suspendedHistoryDialog) {
             const saved = root.suspendedHistoryDialog;
             root.suspendedHistoryDialog = null;
             root.historyTarget = saved.target;
@@ -1098,7 +1100,8 @@ Item {
             implicitHeight: approvalContent.implicitHeight + 28
             visible: root.page === "chat" && AssistantService.approval !== null
             radius: Appearance.rounding.normal
-            color: Appearance.colors.colErrorContainer
+            color: Appearance.m3colors.m3surfaceContainerHigh
+            border.color: Appearance.colors.colOutlineVariant
 
             ColumnLayout {
                 id: approvalContent
@@ -1108,13 +1111,16 @@ Item {
 
                 RowLayout {
                     MaterialSymbol {
-                        text: "gpp_maybe"
+                        text: "\ue8e8"
                         iconSize: 19
-                        color: Appearance.colors.colOnErrorContainer
+                        color: Appearance.colors.colPrimary
                     }
                     Label {
-                        text: AssistantService.approval ? AssistantService.approval.title : ""
-                        color: Appearance.colors.colOnErrorContainer
+                        Layout.fillWidth: true
+                        text: AssistantService.approval?.title || qsTr("确认工具操作")
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: Appearance.colors.colOnSurface
                         font.family: Sizes.fontFamily
                         font.weight: Font.DemiBold
                     }
@@ -1126,18 +1132,22 @@ Item {
                     contentWidth: availableWidth
                     clip: true
                     ScrollBar.vertical: StyledScrollBar {}
+                    background: Rectangle {
+                        radius: Appearance.rounding.small
+                        color: Appearance.m3colors.m3surfaceContainerLow
+                    }
 
                     TextArea {
                         id: approvalDetails
                         text: AssistantService.approval ? AssistantService.approval.message : ""
-                        color: Appearance.colors.colOnErrorContainer
+                        textFormat: TextEdit.PlainText
+                        color: Appearance.colors.colOnSurface
                         font.family: Sizes.fontFamilyMono
                         font.pixelSize: Sizes.typeLabelMedium
                         wrapMode: TextEdit.Wrap
                         readOnly: true
                         selectByMouse: true
-                        padding: 2
-                        rightPadding: 12
+                        padding: 10
                         background: null
                     }
                 }
@@ -1147,13 +1157,42 @@ Item {
                     Button {
                         flat: true
                         text: qsTr("拒绝")
+                        Material.foreground: Appearance.colors.colOnSurfaceVariant
                         onClicked: AssistantService.answerApproval(false)
                     }
                     Button {
-                        highlighted: true
+                        objectName: "assistantAllowAlways"
+                        visible: !!AssistantService.approval?.toolName
+                        flat: true
+                        text: qsTr("永久允许 %1").arg(AssistantService.approval?.toolName || "")
+                        Material.foreground: Appearance.colors.colPrimary
+                        onClicked: AssistantService.answerApproval("always")
+                    }
+                    Button {
+                        id: allowAction
                         text: qsTr("允许一次")
-                        Material.accent: Appearance.colors.colError
+                        font.family: Sizes.fontFamily
+                        font.pixelSize: Sizes.typeLabelLarge
+                        font.weight: Font.Medium
+                        leftPadding: 16
+                        rightPadding: 16
                         onClicked: AssistantService.answerApproval(true)
+
+                        background: Rectangle {
+                            implicitHeight: 40
+                            radius: height / 2
+                            color: allowAction.down ? Appearance.colors.colSecondaryContainerActive
+                                : allowAction.hovered || allowAction.visualFocus
+                                    ? Appearance.colors.colSecondaryContainerHover
+                                    : Appearance.colors.colSecondaryContainer
+                        }
+                        contentItem: Label {
+                            text: allowAction.text
+                            font: allowAction.font
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            color: Appearance.colors.colOnSecondaryContainer
+                        }
                     }
                 }
             }

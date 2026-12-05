@@ -3,6 +3,7 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import qs.Common
 import qs.Components
+import qs.Services
 
 ColumnLayout {
     id: root
@@ -13,12 +14,14 @@ ColumnLayout {
         switch (details.state) {
         case "running": return qsTr("运行中");
         case "done": return qsTr("已完成");
+        case "denied": return qsTr("权限已拒绝");
+        case "retryFailed": return qsTr("重试失败");
         case "failed": return qsTr("失败");
         case "interrupted": return qsTr("已中断");
         default: return qsTr("等待执行");
         }
     }
-    readonly property color statusColor: details.state === "failed"
+    readonly property color statusColor: details.state === "failed" || details.state === "retryFailed"
         ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
 
     spacing: 4
@@ -68,6 +71,16 @@ ColumnLayout {
                 color: root.statusColor
             }
         }
+    }
+
+    Button {
+        objectName: "assistantRetryTool"
+        Layout.alignment: Qt.AlignRight
+        visible: root.details.state === "denied"
+        enabled: AssistantService.canRetry
+        flat: true
+        text: qsTr("重新申请权限")
+        onClicked: AssistantService.retryTool(root.details.id)
     }
 
     Loader {

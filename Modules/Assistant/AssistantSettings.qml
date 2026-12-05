@@ -152,6 +152,31 @@ ColumnLayout {
                     onClicked: AssistantService.configure({action: "general", defaultProvider: defaultProvider.text,
                         defaultModel: defaultModel.text, thinking: root.levels[thinking.currentIndex], idleSeconds: Number(idle.text)})
                 }
+                Label {
+                    visible: AssistantService.alwaysAllowedTools.length > 0
+                    text: qsTr("永久授权")
+                    color: Appearance.colors.colOnSurface
+                    font.pixelSize: Sizes.typeTitleMedium
+                }
+                Repeater {
+                    model: AssistantService.alwaysAllowedTools
+                    delegate: RowLayout {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: parent.modelData
+                            font.family: Sizes.fontFamilyMono
+                            color: Appearance.colors.colOnSurface
+                        }
+                        Button {
+                            text: qsTr("撤销")
+                            flat: true
+                            Accessible.name: qsTr("撤销 %1 的永久授权").arg(parent.modelData)
+                            onClicked: AssistantService.configure({ action: "revoke-permission", tool: parent.modelData })
+                        }
+                    }
+                }
             }
 
             ColumnLayout {

@@ -44,6 +44,8 @@ Singleton {
     property int replyIndex: -1
     property int pendingUserIndex: -1
     property var retryRequest: null
+    property string toolRetryId: ""
+    property var alwaysAllowedTools: []
     readonly property bool canRetry: !busy && !starting && !stopping && !resetPending
         && !modelOperation && !historyAction && !settingsBusy
     property var approval: null
@@ -54,9 +56,7 @@ Singleton {
     function setPanelOpen(open: bool): void {
         const opening = open && !root.panelOpen;
         root.panelOpen = open;
-        if (!open)
-            root.answerApproval(false);
-        else if (opening && !root.settingsBusy)
+        if (opening && !root.settingsBusy)
             root.readAssistantPreferences();
     }
 
@@ -70,7 +70,7 @@ Singleton {
         root.settingsStatus = "";
         root.settingsFailed = false;
         root.settingsRequest = request;
-        if (request.action !== "read" && (agent.running || agent.processId)) {
+        if (["general", "provider", "model"].includes(request.action) && (agent.running || agent.processId)) {
             // Pi keeps a model catalog in memory. Reload it on the next action.
             root.ready = false;
             agent.running = false;
@@ -307,6 +307,30 @@ Singleton {
             root.editedMessageSent();
     }
 
+    function retryTool(id: string): bool {
+        const index = root.toolRows.get(id);
+        if (!root.canRetry || !root.panelOpen || index === undefined
+                || transcript.get(index).details.state !== "denied")
+            return false;
+        root.error = "";
+        root.toolRetryId = id;
+        root.busy = true;
+        if (root.ready)
+            root.sendToolRetry();
+        else {
+            root.activity = qsTr("正在启动 Pi…");
+            root.startAgent(root.currentSessionArgs());
+        }
+        return true;
+    }
+
+    function sendToolRetry(): void {
+        root.activity = qsTr("正在重新申请权限…");
+        root.rpc({ type: "prompt", id: "assistant-tool-retry",
+            message: "/clavis-retry-tool " + root.toolRetryId });
+        startupTimeout.restart();
+    }
+
     function newSession(): bool {
         if (!root.canRetry)
             return false;
@@ -332,7 +356,10 @@ Singleton {
         root.activity = qsTr("正在停止…");
         root.answerApproval(false);
         if (root.ready) {
-            root.rpc({ type: "abort" });
+            if (root.toolRetryId)
+                root.rpc({ type: "prompt", message: "/clavis-cancel-tool-retry" });
+            else
+                root.rpc({ type: "abort" });
             stopTimeout.restart();
         } else {
             // Process may still be starting. Keep the request blocked until exit.
@@ -342,14 +369,22 @@ Singleton {
         }
     }
 
-    function answerApproval(allow: bool): void {
+    function answerApproval(decision): void {
+        const allow = decision === true || decision === "always";
         if (!root.approval)
             return;
         const request = root.approval;
         approvalTimeout.stop();
         root.approval = null;
-        if (agent.processId)
-            root.rpc({ type: "extension_ui_response", id: request.id, confirmed: allow });
+        if (agent.processId) {
+            if (request.method === "select")
+                root.rpc({ type: "extension_ui_response", id: request.id,
+                    value: decision === "always" ? "always" : allow ? "once" : "deny" });
+            else
+                root.rpc({ type: "extension_ui_response", id: request.id, confirmed: allow });
+        }
+        if (allow && root.toolRetryId && !root.stopping)
+            root.activity = qsTr("正在重试工具…");
     }
 
     function append(role: string, text: string, stamp, details): int {
@@ -407,7 +442,11 @@ Singleton {
         if (state === "pending" && prior.state && prior.state !== "pending")
             return;
         const content = result ? root.contentParts(result) : [];
-        const details = { name: name || prior.name || qsTr("工具"),
+        if (state === "failed" && ["write", "edit", "bash"].includes(name)
+                && ["The user did not approve this tool call. Only this call was denied. Leave retrying this operation to the user.",
+                    "Not approved. Do not retry or use another tool to bypass the denial."].includes(content[0]?.text))
+            state = "denied";
+        const details = { id: id, name: name || prior.name || qsTr("工具"),
             args: args === undefined ? (prior.args || "") : JSON.stringify(args, null, 2),
             state: state, blocks: content };
         if (index === undefined) {
@@ -422,12 +461,23 @@ Singleton {
             message.isError ? "failed" : "done", message);
     }
 
+    function showToolRetryResult(message): void {
+        const details = message.details;
+        if (message.customType === "clavis-tool-retry" && details
+                && root.toolRows.has(details.toolCallId))
+            root.showTool(details.toolCallId, details.toolName, undefined,
+                details.isError ? "retryFailed" : "done",
+                { content: details.hasResultHeader ? root.contentParts(message).slice(1) : message.content });
+    }
+
     function restore(messages): void {
         transcript.clear();
         root.toolRows = new Map();
         for (const message of messages || []) {
             if (message.role === "toolResult")
                 root.showToolResult(message);
+            else if (message.role === "custom")
+                root.showToolRetryResult(message);
             else if (message.role === "user" || message.role === "assistant")
                 root.appendMessage(message);
         }
@@ -442,6 +492,7 @@ Singleton {
         root.queuedPrompt = "";
         root.queuedImages = [];
         root.streamText = [];
+        root.toolRetryId = "";
         for (const index of root.toolRows.values()) {
             const details = transcript.get(index).details;
             if (details.state === "running" || details.state === "pending")
@@ -458,6 +509,14 @@ Singleton {
     }
 
     function handleResponse(event): void {
+        if (event.id === "assistant-tool-retry") {
+            if (root.toolRetryId) {
+                if (!event.success)
+                    root.error = event.error || qsTr("无法重新申请权限");
+                root.finish();
+            }
+            return;
+        }
         if (typeof event.id === "string" && event.id.startsWith("assistant-retry-")) {
             root.handleRetryResponse(event);
             return;
@@ -517,7 +576,9 @@ Singleton {
             }
             root.resetPending = false;
             startupTimeout.stop();
-            if (root.queuedPrompt) {
+            if (root.toolRetryId) {
+                root.sendToolRetry();
+            } else if (root.queuedPrompt) {
                 root.pendingUserIndex = root.appendPrompt(root.queuedPrompt, root.queuedImages);
                 root.sendQueued();
             } else if (root.modelOperation === "list") {
@@ -552,15 +613,34 @@ Singleton {
             root.handleResponse(event);
             break;
         case "extension_ui_request":
-            if (event.method === "confirm") {
-                if (root.panelOpen && !root.stopping && !root.approval) {
+            if (event.method === "setStatus" && event.statusKey === "clavis-permissions-changed") {
+                root.readAssistantPreferences();
+            } else if (event.method === "setStatus" && event.statusKey === "clavis-permission-error") {
+                root.error = qsTr("无法保存 %1 的永久授权").arg(event.statusText);
+            } else if (event.method === "setStatus" && event.statusKey === "clavis-tool-retry-continuing"
+                    && root.toolRetryId && event.statusText === root.toolRetryId) {
+                root.toolRetryId = "";
+                root.activity = qsTr("正在继续任务…");
+            } else if (event.method === "setStatus" && event.statusKey === "clavis-tool-retry-unavailable") {
+                root.error = qsTr("这次工具调用已无法重新申请权限");
+            } else if (event.method === "confirm" || event.method === "select") {
+                const permission = event.method === "select"
+                    ? /^Clavis permission: (bash|edit|write)\n/.exec(event.title || "") : null;
+                if (!root.stopping && !root.approval && (event.method === "confirm" || permission)) {
+                    if (permission) {
+                        event.toolName = permission[1];
+                        event.message = event.title.slice(permission[0].length);
+                        event.title = qsTr("允许 %1 执行？").arg(event.toolName);
+                    }
+                    if (root.toolRetryId)
+                        startupTimeout.stop();
                     root.approval = event;
                     approvalTimeout.interval = Math.max(100, (event.timeout || 90000) - 250);
                     approvalTimeout.restart();
                 } else {
-                    root.rpc({ type: "extension_ui_response", id: event.id, confirmed: false });
+                    root.rpc({ type: "extension_ui_response", id: event.id, cancelled: true });
                 }
-            } else if (["input", "editor", "select"].includes(event.method)) {
+            } else if (["input", "editor"].includes(event.method)) {
                 root.rpc({ type: "extension_ui_response", id: event.id, cancelled: true });
             }
             break;
@@ -609,6 +689,8 @@ Singleton {
                     root.error = event.message.errorMessage || qsTr("模型请求失败");
             } else if (event.message.role === "toolResult") {
                 root.showToolResult(event.message);
+            } else if (event.message.role === "custom") {
+                root.showToolRetryResult(event.message);
             }
             break;
         case "tool_execution_start":
@@ -669,6 +751,7 @@ Singleton {
             onStreamFinished: {
                 try {
                     const prefs = JSON.parse(text);
+                    root.alwaysAllowedTools = prefs.alwaysAllowedTools || [];
                     if (!root.settingsBusy)
                         root.idleSeconds = prefs.idleSeconds;
                 } catch (_) {}
@@ -693,8 +776,14 @@ Singleton {
             stdinEnabled = true;
             if (code === 0) {
                 try {
-                    root.settingsData = JSON.parse(settingsOutput.text);
-                    root.idleSeconds = root.settingsData.idleSeconds;
+                    const data = JSON.parse(settingsOutput.text);
+                    root.alwaysAllowedTools = data.alwaysAllowedTools || [];
+                    if (action === "revoke-permission") {
+                        root.settingsStatus = qsTr("已撤销永久授权");
+                        return;
+                    }
+                    root.settingsData = data;
+                    root.idleSeconds = data.idleSeconds;
                     if (action !== "read") {
                         root.availableModels = [];
                         root.settingsStatus = qsTr("已保存");

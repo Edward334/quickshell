@@ -75,7 +75,7 @@ ShellRoot {
             const request = AssistantService.approval;
             if (root.phase !== 2 || !request)
                 return;
-            root.sawApproval = request.title === "Allow bash?"
+            root.sawApproval = request.toolName === "bash"
                 && request.message.includes("CLAVIS_APPROVAL_SMOKE");
             Qt.callLater(() => AssistantService.answerApproval(false));
         }

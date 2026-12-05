@@ -1,6 +1,9 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell
 import qs.Common
+import qs.Components
 
 ColumnLayout {
     id: root
@@ -95,17 +98,42 @@ ColumnLayout {
                 id: codeBlock
 
                 Rectangle {
-                    implicitHeight: codeText.contentHeight + 20
+                    implicitHeight: codeText.y + codeText.contentHeight + 10
                     radius: Appearance.rounding.small
                     color: Appearance.m3colors.m3surfaceContainerLowest
+
+                    Button {
+                        id: copyCode
+                        objectName: "assistantCopyCode"
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.margins: 4
+                        flat: true
+                        padding: 8
+                        Accessible.name: copied.running ? qsTr("已复制") : qsTr("复制代码")
+                        ToolTip.visible: hovered || copied.running
+                        ToolTip.text: Accessible.name
+                        onClicked: {
+                            Quickshell.clipboardText = blockLoader.modelData.text;
+                            copied.restart();
+                        }
+
+                        contentItem: MaterialSymbol {
+                            text: copied.running ? "check" : "content_copy"
+                            iconSize: 18
+                            color: Appearance.colors.colOnSurfaceVariant
+                        }
+                        Timer { id: copied; interval: 1200 }
+                    }
 
                     TextEdit {
                         id: codeText
                         objectName: "assistantMessageCode"
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 10
+                        anchors.top: copyCode.bottom
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
                         text: blockLoader.modelData.text
                         textFormat: TextEdit.PlainText
                         readOnly: true

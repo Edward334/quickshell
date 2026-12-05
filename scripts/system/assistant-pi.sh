@@ -31,7 +31,7 @@ args=(--offline --mode rpc --session-dir "$session_dir"
       --no-extensions --no-skills --no-prompt-templates --no-context-files --no-approve
       --extension "$script_dir/assistant-permissions.ts"
       --tools read,grep,find,ls,bash,edit,write
-      --append-system-prompt 'You are a Linux desktop assistant. Reply concisely in the user’s language. The panel requires explicit approval for shell commands and file edits. Never retry a denied action or use another tool to bypass a denial.')
+      --append-system-prompt 'You are a Linux desktop assistant. Reply concisely in the user’s language. The panel manages permission for shell commands and file edits. A denial applies only to the specific operation. Leave retrying that operation to the user. Continue with independent steps as needed, and keep their permission requests separate.')
 case "${1:-}" in
     --session)
         target=$(python3 "$script_dir/assistant-history.py" --resolve "${2:?Missing session path}")

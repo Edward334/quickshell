@@ -13,6 +13,8 @@ MODELS = AGENT / "models.json"
 SETTINGS = AGENT / "settings.json"
 AUTH = AGENT / "auth.json"
 LOCAL = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "clavis/assistant.json"
+PERMISSIONS = LOCAL.parent / "assistant-permissions"
+PROTECTED_TOOLS = ("bash", "edit", "write")
 APIS = {"openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"}
 LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 RATES = ("input", "output", "cacheRead", "cacheWrite")
@@ -44,6 +46,10 @@ def save(path, data):
             temporary.unlink(missing_ok=True)
 
 
+def always_allowed_tools():
+    return [tool for tool in PROTECTED_TOOLS if (PERMISSIONS / tool).is_file()]
+
+
 def snapshot():
     providers = []
     auth = load(AUTH)
@@ -64,7 +70,7 @@ def snapshot():
     prefs = load(SETTINGS)
     return {"providers": providers, "defaultProvider": prefs.get("defaultProvider", ""),
             "defaultModel": prefs.get("defaultModel", ""), "thinking": prefs.get("defaultThinkingLevel", ""),
-            "idleSeconds": load(LOCAL).get("idleSeconds", 60)}
+            "idleSeconds": load(LOCAL).get("idleSeconds", 60), "alwaysAllowedTools": always_allowed_tools()}
 
 
 def identifier(value, pattern):
@@ -177,12 +183,20 @@ def main():
     os.umask(0o077)
     if sys.argv[1:] == ["--preferences"]:
         seconds = load(LOCAL).get("idleSeconds", 60)
-        print(json.dumps({"idleSeconds": integer(seconds, 0, 3600)}))
+        print(json.dumps({"idleSeconds": integer(seconds, 0, 3600),
+                          "alwaysAllowedTools": always_allowed_tools()}))
         return
     request = json.loads(sys.stdin.readline(65536))
     action = request["action"]
     if action == "general":
         update_general(request)
+    elif action == "revoke-permission":
+        tool = request["tool"]
+        if tool not in PROTECTED_TOOLS:
+            raise ValueError("Unknown protected tool")
+        (PERMISSIONS / tool).unlink(missing_ok=True)
+        print(json.dumps({"alwaysAllowedTools": always_allowed_tools()}))
+        return
     elif action in {"provider", "model"}:
         update_catalog(request)
     elif action != "read":
