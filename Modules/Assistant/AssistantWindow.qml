@@ -13,11 +13,14 @@ Item {
     id: root
 
     property bool foreground: false
+    signal collapseRequested()
     signal closeRequested()
     property string page: "chat"
     property var editingMessage: null
     property var historyTarget: null
     property var historyMenuRecord: null
+    property var suspendedHistoryDialog: null
+    property bool wasForeground: false
     readonly property bool hasProgress: (AssistantService.busy || AssistantService.resetPending)
         && !AssistantService.approval
     readonly property bool streaming: AssistantService.replyIndex >= 0
@@ -67,14 +70,41 @@ Item {
     }
 
     function syncForeground(): void {
-        AssistantService.setPanelOpen(foreground);
-        if (foreground) {
-            AssistantService.refreshHistory();
-            showChat();
+        if (root.wasForeground === root.foreground)
+            return;
+        root.wasForeground = root.foreground;
+        AssistantService.setPanelOpen(root.foreground);
+        if (!root.foreground) {
+            historyMenu.close();
+            if (historyDialog.visible && root.historyTarget) {
+                root.suspendedHistoryDialog = { target: root.historyTarget, title: renameField.text };
+                historyDialog.close();
+            }
+            return;
+        }
+        Qt.callLater(root.restoreForeground);
+    }
+
+    function restoreForeground(): void {
+        if (!root.foreground)
+            return;
+        if (root.suspendedHistoryDialog) {
+            const saved = root.suspendedHistoryDialog;
+            root.suspendedHistoryDialog = null;
+            root.historyTarget = saved.target;
+            renameField.text = saved.title;
+            historyDialog.open();
+        } else if (root.page === "models") {
+            modelSearch.forceActiveFocus();
+        } else if (root.page === "chat" && !root.editingMessage) {
+            inputArea.forceActiveFocus();
         }
     }
 
-    Component.onCompleted: root.syncForeground()
+    Component.onCompleted: {
+        root.syncForeground();
+        AssistantService.refreshHistory();
+    }
     Component.onDestruction: AssistantService.setPanelOpen(false)
     onForegroundChanged: root.syncForeground()
 
@@ -88,7 +118,7 @@ Item {
             else if (root.page === "chat" && root.editingMessage && AssistantService.canRetry)
                 root.endEdit();
             else
-                root.closeRequested();
+                root.collapseRequested();
         }
     }
 
@@ -151,7 +181,10 @@ Item {
                 renameField.selectAll();
             }
         }
-        onClosed: root.historyTarget = null
+        onClosed: {
+            if (!visible)
+                root.historyTarget = null;
+        }
         background: Rectangle {
             radius: Appearance.rounding.extraLarge
             color: Appearance.m3colors.m3surfaceContainerHigh
@@ -589,6 +622,7 @@ Item {
                 anchors.margins: 14
                 active: root.page === "settings"
                 sourceComponent: AssistantSettings {
+                    foreground: root.foreground
                     onBackRequested: root.showChat()
                 }
             }
@@ -741,10 +775,8 @@ Item {
                 onMovementEnded: followTail = atYEnd
                 onCountChanged: Qt.callLater(followLatest)
                 onVisibleChanged: {
-                    if (visible) {
-                        followTail = true;
+                    if (visible)
                         Qt.callLater(followLatest);
-                    }
                 }
                 onContentHeightChanged: Qt.callLater(followLatest)
                 onHeightChanged: Qt.callLater(followLatest)
@@ -892,6 +924,13 @@ Item {
                                             text = root.editingMessage ? root.editingMessage.draft : "";
                                             cursorPosition = length;
                                             Qt.callLater(forceActiveFocus);
+                                        }
+                                        Connections {
+                                            target: root
+                                            function onForegroundChanged() {
+                                                if (root.foreground && messageRow.beingEdited)
+                                                    Qt.callLater(inlineInput.forceActiveFocus);
+                                            }
                                         }
                                         onTextChanged: {
                                             if (messageRow.beingEdited)

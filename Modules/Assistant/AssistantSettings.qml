@@ -9,6 +9,7 @@ import qs.Widgets.common
 ColumnLayout {
     id: root
     signal backRequested()
+    property bool foreground: false
     property string section: "general"
     readonly property var catalog: AssistantService.settingsData.providers || []
     readonly property var apiTypes: ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"]
@@ -57,6 +58,16 @@ ColumnLayout {
         outputPrice.text = String(record?.cost.output ?? 0);
         readPrice.text = String(record?.cost.cacheRead ?? 0);
         writePrice.text = String(record?.cost.cacheWrite ?? 0);
+    }
+
+    onForegroundChanged: {
+        if (!foreground) {
+            thinking.popup.close();
+            providerSelect.popup.close();
+            api.popup.close();
+            modelProvider.popup.close();
+            modelSelect.popup.close();
+        }
     }
 
     Component.onCompleted: {

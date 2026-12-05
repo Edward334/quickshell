@@ -18,6 +18,7 @@ Item {
     readonly property int exitDuration: Animations.durations.large
     property bool panelPresented: false
     property bool contentRetained: false
+    property bool assistantRetained: false
     readonly property bool panelActive:
         WidgetState.qsOpen || panelPresented
 
@@ -40,6 +41,7 @@ Item {
         panelPresented = WidgetState.qsOpen
         contentRetained = WidgetState.qsOpen
             || PersonalizationConfig.keepSidebarsLoaded
+        assistantRetained = WidgetState.assistantOpen
     }
 
     Connections {
@@ -48,6 +50,11 @@ Item {
         function onQsOpenChanged() {
             if (WidgetState.qsOpen)
                 root.beginPresentation()
+        }
+
+        function onAssistantOpenChanged() {
+            if (WidgetState.assistantOpen)
+                root.assistantRetained = true;
         }
     }
 
@@ -168,7 +175,9 @@ Item {
 
         Loader {
             anchors.fill: parent
-            active: root.assistantView && root.panelActive
+            visible: root.assistantView && root.panelActive
+            enabled: WidgetState.assistantOpen
+            active: WidgetState.assistantOpen || root.assistantRetained
             sourceComponent: assistantComponent
         }
     }
@@ -179,7 +188,11 @@ Item {
         AssistantWindow {
             anchors.fill: parent
             foreground: WidgetState.assistantOpen
-            onCloseRequested: WidgetState.qsOpen = false
+            onCollapseRequested: WidgetState.qsOpen = false
+            onCloseRequested: {
+                WidgetState.qsOpen = false;
+                root.assistantRetained = false;
+            }
         }
     }
 

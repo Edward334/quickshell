@@ -28,6 +28,7 @@ Singleton {
     property var historyAction: null
     property string historyActionError: ""
     property var settingsData: ({ providers: [], idleSeconds: 60 })
+    property int idleSeconds: 60
     property var settingsRequest: null
     property string settingsStatus: ""
     property bool settingsFailed: false
@@ -669,7 +670,7 @@ Singleton {
                 try {
                     const prefs = JSON.parse(text);
                     if (!root.settingsBusy)
-                        root.settingsData = Object.assign({}, root.settingsData, prefs);
+                        root.idleSeconds = prefs.idleSeconds;
                 } catch (_) {}
             }
         }
@@ -693,6 +694,7 @@ Singleton {
             if (code === 0) {
                 try {
                     root.settingsData = JSON.parse(settingsOutput.text);
+                    root.idleSeconds = root.settingsData.idleSeconds;
                     if (action !== "read") {
                         root.availableModels = [];
                         root.settingsStatus = qsTr("已保存");
@@ -798,8 +800,8 @@ Singleton {
     }
 
     Timer {
-        interval: Math.max(1, root.settingsData.idleSeconds || 0) * 1000
-        running: root.settingsData.idleSeconds > 0 && agent.running && root.ready
+        interval: Math.max(1, root.idleSeconds) * 1000
+        running: root.idleSeconds > 0 && agent.running && root.ready
             && root.canRetry && !root.panelOpen
         onTriggered: agent.running = false
     }
