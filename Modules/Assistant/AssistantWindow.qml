@@ -17,6 +17,17 @@ Item {
     signal closeRequested()
     property string page: "chat"
     property var editingMessage: null
+    property var draftMedia: []
+    property bool pasteRequested: false
+    property string mediaIssue: ""
+
+    function paste(): void {
+        if (AssistantService.pastingMedia || root.pasteRequested || inputArea.readOnly)
+            return;
+        root.pasteRequested = true;
+        root.mediaIssue = "";
+        AssistantService.pasteMedia();
+    }
     property var historyTarget: null
     property var historyMenuRecord: null
     property var suspendedHistoryDialog: null
@@ -27,8 +38,11 @@ Item {
         && !AssistantService.stopping
 
     function submit(): void {
-        if (!root.editingMessage && AssistantService.submit(inputArea.text)) {
+        if (!root.editingMessage && !root.pasteRequested
+                && AssistantService.submit(inputArea.text, [], root.draftMedia)) {
             inputArea.clear();
+            root.draftMedia = [];
+            root.mediaIssue = "";
         }
     }
 
@@ -126,6 +140,35 @@ Item {
 
     Connections {
         target: AssistantService
+        function onMediaPasted(items, issue) {
+            if (!root.pasteRequested)
+                return;
+            root.pasteRequested = false;
+            if (!items.length && (!issue || issue === "missing-dependency") && inputArea.canPaste) {
+                inputArea.paste();
+                return;
+            }
+            const media = root.draftMedia.slice();
+            for (const item of items) {
+                if (media.some(existing => existing.path === item.path))
+                    continue;
+                if (media.length === 4) {
+                    issue = "too-many";
+                    break;
+                }
+                media.push(item);
+            }
+            root.draftMedia = media;
+            const messages = {
+                "too-many": qsTr("每条消息最多粘贴 4 个附件。"),
+                "too-large": qsTr("单个附件不能超过 32 MiB。"),
+                "unsupported-file": qsTr("请粘贴图片、音频或视频。"),
+                "local-files-only": qsTr("请从文件管理器复制本地媒体文件。"),
+                "unreadable": qsTr("无法读取剪贴板中的附件。"),
+                "missing-dependency": qsTr("粘贴附件需要 wl-clipboard 和 file。")
+            };
+            root.mediaIssue = messages[issue] || "";
+        }
         function onEditedMessageSent() { root.endEdit(); }
         function onCurrentHistoryDeleted() {
             root.endEdit();
@@ -1225,10 +1268,107 @@ Item {
                 }
             }
 
+            Label {
+                Layout.fillWidth: true
+                visible: root.mediaIssue !== "" && root.editingMessage === null
+                text: root.mediaIssue
+                color: Appearance.colors.colOnSurfaceVariant
+                wrapMode: Text.WordWrap
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                visible: root.draftMedia.length > 0 && root.editingMessage === null
+                spacing: 6
+
+                Repeater {
+                    model: root.draftMedia
+                    delegate: Rectangle {
+                        required property var modelData
+                        id: attachmentChip
+                        objectName: "assistantAttachment"
+                        width: Math.min(parent.width, attachmentRow.implicitWidth + 12)
+                        height: attachmentRow.implicitHeight + 4
+                        radius: Appearance.rounding.normal
+                        color: Appearance.m3colors.m3surfaceContainerHigh
+
+                        RowLayout {
+                            id: attachmentRow
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 4
+                            spacing: 6
+
+                            Image {
+                                visible: source.toString() !== ""
+                                source: attachmentChip.modelData.preview || ""
+                                Layout.preferredWidth: 26
+                                Layout.preferredHeight: 26
+                                sourceSize.width: 52
+                                sourceSize.height: 52
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                cache: false
+                            }
+                            MaterialSymbol {
+                                visible: !attachmentChip.modelData.preview
+                                text: attachmentChip.modelData.mimeType.startsWith("audio/") ? "audio_file"
+                                    : attachmentChip.modelData.mimeType.startsWith("video/") ? "video_file" : "image"
+                                iconSize: 18
+                                color: Appearance.colors.colOnSurfaceVariant
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: 148
+                                text: attachmentChip.modelData.name
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                font.pixelSize: Sizes.typeLabelMedium
+                                color: Appearance.colors.colOnSurface
+                            }
+                            Button {
+                                flat: true
+                                padding: 5
+                                Accessible.name: qsTr("移除 %1").arg(attachmentChip.modelData.name)
+                                onClicked: {
+                                    root.draftMedia = root.draftMedia.filter(item => item.path !== attachmentChip.modelData.path);
+                                    root.mediaIssue = "";
+                                }
+                                contentItem: MaterialSymbol {
+                                    text: "close"
+                                    iconSize: 16
+                                    color: Appearance.colors.colOnSurfaceVariant
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 visible: root.editingMessage === null
                 spacing: 10
+
+                Button {
+                    objectName: "assistantPasteMedia"
+                    Layout.alignment: Qt.AlignBottom
+                    flat: true
+                    enabled: !inputArea.readOnly && !root.pasteRequested
+                    Accessible.name: qsTr("从剪贴板粘贴")
+                    ToolTip.visible: hovered
+                    ToolTip.text: Accessible.name
+                    onClicked: {
+                        inputArea.forceActiveFocus();
+                        root.paste();
+                    }
+                    contentItem: MaterialSymbol {
+                        text: "content_paste"
+                        iconSize: 20
+                        color: Appearance.colors.colOnSurfaceVariant
+                    }
+                }
 
                 ScrollView {
                     Layout.fillWidth: true
@@ -1276,7 +1416,11 @@ Item {
                         FontMetrics { id: inputMetrics; font: inputArea.font }
 
                         Keys.onPressed: event => {
-                            if (!inputArea.inputMethodComposing
+                            if (!inputArea.inputMethodComposing && !inputArea.readOnly
+                                    && event.matches(StandardKey.Paste)) {
+                                root.paste();
+                                event.accepted = true;
+                            } else if (!inputArea.inputMethodComposing
                                     && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                                     && !(event.modifiers & Qt.ShiftModifier)) {
                                 root.submit();
@@ -1302,7 +1446,8 @@ Item {
                     id: sendButton
                     objectName: "assistantSendButton"
                     enabled: AssistantService.busy ? !AssistantService.stopping
-                        : inputArea.text.trim() !== "" && !inputArea.readOnly
+                        : (inputArea.text.trim() !== "" || root.draftMedia.length > 0)
+                            && !inputArea.readOnly && !root.pasteRequested
                     onClicked: AssistantService.busy ? AssistantService.stop() : root.submit()
                     Accessible.name: AssistantService.busy ? qsTr("停止") : qsTr("发送")
                     ToolTip.visible: hovered

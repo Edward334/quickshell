@@ -176,6 +176,8 @@ Mod+Shift+A { spawn "/path/to/home/.local/bin/clavis-shell" "ipc" "call" "assist
 
 消息支持 Markdown。每个代码块右上角可以复制整段代码。Pi 消息里的图片可直接预览，工具卡片默认折叠，点击后查看参数和结果（包括图片）。
 
+在输入框按 `Ctrl+V` 或点击粘贴按钮，可粘贴截图，也可从文件管理器复制本地图片、音频和视频文件。发送前可以逐个移除附件。媒体粘贴使用 `wl-clipboard` 和 `file`，每条消息最多 4 个附件，每个最多 32 MiB。附件保存在助手工作区的 `attachments/` 目录。支持图片的模型会直接收到 5 MiB 以内的 PNG、JPEG、GIF 或 WebP 图片。Pi 可通过工作区路径使用其他附件，音频和视频的处理取决于本机工具。
+
 消息下方可复制全文或引用到输入框。点击自己消息的铅笔按钮，在原气泡位置编辑，再按 `Enter` 或点击「重发」。助手回复也可以重新回答。编辑重发和重新回答都会从对应问题前创建分支，原对话可在「历史」中打开。
 
 助手的默认工作区是 `${XDG_DATA_HOME:-$HOME/.local/share}/clavis/assistant-workspace/`，

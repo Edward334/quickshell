@@ -38,6 +38,14 @@ Singleton {
     property string error: ""
     property string queuedPrompt: ""
     property var queuedImages: []
+    property var queuedMedia: []
+    property bool modelAcceptsImages: false
+    readonly property bool pastingMedia: pasteProcess.running
+    signal mediaPasted(var items, string issue)
+
+    function pasteMedia(): void {
+        pasteProcess.running = true;
+    }
     property var toolRows: new Map()
     property var streamText: []
     property string launchDiagnostic: ""
@@ -166,6 +174,7 @@ Singleton {
     function setModelInfo(model): void {
         root.modelName = model ? model.id : "";
         root.modelProvider = model ? model.provider : "";
+        root.modelAcceptsImages = model?.input?.includes("image") ?? false;
     }
 
     signal modelSelected()
@@ -183,15 +192,19 @@ Singleton {
         agent.write(JSON.stringify(payload) + "\n");
     }
 
-    function submit(text: string, images): bool {
-        const prompt = text.trim();
+    function submit(text: string, images, media): bool {
+        const attachments = media || [];
+        const prompt = text.trim() || (attachments.length ? qsTr("请查看附件。") : "");
         if (!prompt || !root.canRetry)
             return false;
         root.error = "";
-        root.queuedPrompt = prompt;
+        root.queuedPrompt = attachments.length ? prompt + "\n\n"
+            + qsTr("附件（助手工作区中的路径）") + "\n"
+            + attachments.map(item => "- `" + item.path + "` (" + item.mimeType + ")").join("\n") : prompt;
         root.queuedImages = images || [];
+        root.queuedMedia = attachments;
         root.activity = root.ready ? qsTr("正在等待回复…") : qsTr("正在启动 Pi…");
-        root.pendingUserIndex = root.appendPrompt(prompt, root.queuedImages);
+        root.pendingUserIndex = root.appendPrompt(root.queuedPrompt, root.queuedImages);
         root.busy = true;
         if (root.ready)
             root.sendQueued();
@@ -204,9 +217,11 @@ Singleton {
         if (!root.queuedPrompt)
             return;
         const prompt = root.queuedPrompt;
-        const images = root.queuedImages;
+        const images = root.modelAcceptsImages ? root.queuedImages.concat(root.queuedMedia
+            .filter(item => item.image).map(item => item.image)) : [];
         root.queuedPrompt = "";
         root.queuedImages = [];
+        root.queuedMedia = [];
         root.activity = qsTr("正在等待回复…");
         const request = { type: "prompt", message: prompt };
         if (images.length)
@@ -491,6 +506,7 @@ Singleton {
         root.pendingUserIndex = -1;
         root.queuedPrompt = "";
         root.queuedImages = [];
+        root.queuedMedia = [];
         root.streamText = [];
         root.toolRetryId = "";
         for (const index of root.toolRows.values()) {
@@ -718,6 +734,22 @@ Singleton {
                 root.refreshHistory();
             root.finish();
             break;
+        }
+    }
+
+    Process {
+        id: pasteProcess
+        command: ["python3", Paths.scriptPath("system", "assistant-paste.py")]
+        stdout: StdioCollector { id: pasteOutput }
+        onExited: code => {
+            if (code === 0) {
+                try {
+                    const result = JSON.parse(pasteOutput.text);
+                    root.mediaPasted(result.items, result.error || "");
+                    return;
+                } catch (_) {}
+            }
+            root.mediaPasted([], "unreadable");
         }
     }
 
